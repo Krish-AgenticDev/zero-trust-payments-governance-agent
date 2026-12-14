@@ -1,0 +1,1 @@
+{"agentId": "disbursement-approval", "trustTier": "read-and-flag", "permittedActions": ["InvokeTool", "AuthorizeDisbursement", "FlagTransaction", "RequestSupportingDocs", "AppendPayeeHistory"]}

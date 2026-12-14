@@ -1,0 +1,79 @@
+{
+  "PaymentsGov": {
+    "entityTypes": {
+      "Agent": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "trustTier": { "type": "String" }
+          }
+        }
+      },
+      "User": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "signoffLevel": { "type": "Long" }
+          }
+        }
+      },
+      "Disbursement": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "amount": { "type": "Long" },
+            "isNewPayee": { "type": "Boolean" },
+            "payee": { "type": "String" },
+            "signoffCount": { "type": "Long" }
+          }
+        }
+      },
+      "Tool": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "name": { "type": "String" }
+          }
+        }
+      }
+    },
+    "actions": {
+      "AuthorizeDisbursement": {
+        "appliesTo": {
+          "principalTypes": ["Agent", "User"],
+          "resourceTypes": ["Disbursement"]
+        }
+      },
+      "PostLedgerJournal": {
+        "appliesTo": {
+          "principalTypes": ["Agent"],
+          "resourceTypes": ["Disbursement"]
+        }
+      },
+      "FlagTransaction": {
+        "appliesTo": {
+          "principalTypes": ["Agent"],
+          "resourceTypes": ["Disbursement"]
+        }
+      },
+      "RequestSupportingDocs": {
+        "appliesTo": {
+          "principalTypes": ["Agent"],
+          "resourceTypes": ["Disbursement"]
+        }
+      },
+      "AppendPayeeHistory": {
+        "appliesTo": {
+          "principalTypes": ["Agent"],
+          "resourceTypes": ["Disbursement"]
+        }
+      },
+      "InvokeTool": {
+        "appliesTo": {
+          "principalTypes": ["Agent"],
+          "resourceTypes": ["Tool"]
+        }
+      }
+    }
+  }
+}

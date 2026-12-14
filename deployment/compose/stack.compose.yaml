@@ -1,0 +1,210 @@
+networks:
+  ztpg-mesh:
+    external: true
+    name: ztpg-mesh
+
+volumes:
+  pg-storage:
+  minio-storage:
+  spire-socket-vol:
+  invoice-artifacts-vol:
+  prometheus-tsdb:
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PGPASS_ZTPG_CORE}
+    volumes:
+      - pg-storage:/var/lib/postgresql/data
+      - ../postgres_bootstrap:/docker-entrypoint-initdb.d:ro
+    networks: [ztpg-mesh]
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio-storage:/data
+    ports: ["9000:9000", "9001:9001"]
+    networks: [ztpg-mesh]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/ztpg_keycloak
+      KC_DB_USERNAME: ztpg_keycloak
+      KC_DB_PASSWORD: ${PGPASS_ZTPG_KEYCLOAK}
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+    ports: ["8180:8080"]
+    networks: [ztpg-mesh]
+
+  spire-server:
+    image: ghcr.io/spiffe/spire-server:1.10.4
+    command: ["-config", "/opt/spire/conf/server/server.conf"]
+    volumes:
+      - ../spire/spire_server.conf:/opt/spire/conf/server/server.conf:ro
+    networks: [ztpg-mesh]
+
+  spire-agent:
+    image: ghcr.io/spiffe/spire-agent:1.10.4
+    command: ["-config", "/opt/spire/conf/agent/agent.conf", "-joinToken", "${SPIRE_JOIN_TOKEN}"]
+    volumes:
+      - ../spire/spire_agent.conf:/opt/spire/conf/agent/agent.conf:ro
+      - spire-socket-vol:/run/spire/sockets
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [ztpg-mesh]
+
+  infisical-redis:
+    image: redis:7-alpine
+    networks: [ztpg-mesh]
+
+  infisical:
+    image: infisical/infisical:v0.101.0-postgres
+    environment:
+      DB_CONNECTION_URI: postgres://ztpg_infisical:${PGPASS_ZTPG_INFISICAL}@postgres:5432/ztpg_infisical
+      REDIS_URL: redis://infisical-redis:6379
+    ports: ["8080:8080"]
+    networks: [ztpg-mesh]
+
+  presidio-analyzer:
+    image: mcr.microsoft.com/presidio-analyzer:latest
+    networks: [ztpg-mesh]
+
+  presidio-anonymizer:
+    image: mcr.microsoft.com/presidio-anonymizer:latest
+    networks: [ztpg-mesh]
+
+  litellm-redis:
+    image: redis:7-alpine
+    networks: [ztpg-mesh]
+
+  litellm:
+    image: ghcr.io/berriai/litellm:main-latest
+    command: ["--config", "/app/gateway_routes.yaml", "--port", "4000"]
+    volumes:
+      - ../litellm/gateway_routes.yaml:/app/gateway_routes.yaml:ro
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      GROQ_API_KEY: ${GROQ_API_KEY}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      DATABASE_URL: postgres://ztpg_litellm:${PGPASS_ZTPG_LITELLM}@postgres:5432/ztpg_litellm
+    ports: ["4000:4000"]
+    networks: [ztpg-mesh]
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.19.0
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri postgresql://ztpg_mlflow:${PGPASS_ZTPG_MLFLOW}@postgres:5432/ztpg_mlflow
+    ports: ["5000:5000"]
+    networks: [ztpg-mesh]
+
+  deepeval-gate:
+    build: ../deepeval_gate
+    environment:
+      LITELLM_URL: http://litellm:4000
+      LITELLM_KEY: ${LITELLM_MASTER_KEY}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      PGPASS_ZTPG_CORE: ${PGPASS_ZTPG_CORE}
+    networks: [ztpg-mesh]
+
+  cedar-policy-pdp:
+    build: ../../services/cedar-policy-pdp
+    volumes:
+      - ../../authorization_rules:/authorization_rules:ro
+    environment:
+      PGPASS_ZTPG_CORE: ${PGPASS_ZTPG_CORE}
+    ports: ["8092:8000"]
+    networks: [ztpg-mesh]
+
+  treasury-ledger:
+    build: ../../services/treasury-ledger
+    environment:
+      TREASURY_DATABASE_URL: postgresql+psycopg://ztpg_core:${PGPASS_ZTPG_CORE}@postgres:5432/ztpg_treasury
+      TREASURY_MASTER_KEY: ${TREASURY_MASTER_KEY}
+      PAYEE_LOOKUP_KEY: ${PAYEE_LOOKUP_KEY}
+    ports: ["8090:8000"]
+    networks: [ztpg-mesh]
+
+  immutable-audit-ledger:
+    build: ../../services/immutable-audit-ledger
+    environment:
+      PGPASS_ZTPG_CORE: ${PGPASS_ZTPG_CORE}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports: ["8094:8000"]
+    networks: [ztpg-mesh]
+
+  circuit-breaker-plane:
+    build: ../../services/circuit-breaker-plane
+    environment:
+      PGPASS_ZTPG_CORE: ${PGPASS_ZTPG_CORE}
+    ports: ["8095:8000"]
+    networks: [ztpg-mesh]
+
+  ocr-sandbox-broker:
+    build: ../../services/ocr-sandbox-broker
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - invoice-artifacts-vol:/data/invoices
+    environment:
+      INVOICE_IMAGES_VOLUME: ztpg_invoice_artifacts
+    networks: [ztpg-mesh]
+
+  payment-orchestrator:
+    build: ../../services/payment-orchestrator
+    volumes:
+      - spire-socket-vol:/run/spire/sockets
+      - invoice-artifacts-vol:/data/invoices
+    environment:
+      SPIFFE_ENDPOINT_SOCKET: unix:///run/spire/sockets/agent.sock
+      PGPASS_ZTPG_CORE: ${PGPASS_ZTPG_CORE}
+      INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID}
+      DISBURSEMENT_CLIENT_ID: ${DISBURSEMENT_CLIENT_ID}
+      DISBURSEMENT_CLIENT_SECRET: ${DISBURSEMENT_CLIENT_SECRET}
+      PAYEE_LOOKUP_KEY: ${PAYEE_LOOKUP_KEY}
+      LITELLM_KEY_INTAKE: ${LITELLM_KEY_INTAKE}
+      LITELLM_KEY_FRAUD: ${LITELLM_KEY_FRAUD}
+      LITELLM_KEY_APPROVER: ${LITELLM_KEY_APPROVER}
+      LITELLM_KEY_DISBURSEMENT: ${LITELLM_KEY_DISBURSEMENT}
+    ports: ["8000:8000"]
+    networks: [ztpg-mesh]
+
+  web-governance-portal:
+    build: ../../web-governance-portal
+    environment:
+      ORCHESTRATOR_URL: http://payment-orchestrator:8000
+      TREASURY_LEDGER_URL: http://treasury-ledger:8000
+      TREASURY_MASTER_KEY: ${TREASURY_MASTER_KEY}
+      AUDIT_LEDGER_URL: http://immutable-audit-ledger:8000
+      CIRCUIT_BREAKER_URL: http://circuit-breaker-plane:8000
+      KEYCLOAK_PUBLIC_URL: http://localhost:8180
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID}
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
+      NEXTAUTH_URL: ${NEXTAUTH_URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+    ports: ["3005:3000"]
+    networks: [ztpg-mesh]
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ../prometheus/scrape_targets.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-tsdb:/prometheus
+    ports: ["9095:9090"]
+    networks: [ztpg-mesh]
+
+  grafana:
+    image: grafana/grafana:latest
+    volumes:
+      - ../grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]
+    networks: [ztpg-mesh]

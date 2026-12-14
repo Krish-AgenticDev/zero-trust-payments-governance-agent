@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: ztpg-dashboards
+    folder: Zero-Trust Governance
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

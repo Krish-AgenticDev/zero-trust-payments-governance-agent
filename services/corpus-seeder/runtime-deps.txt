@@ -1,0 +1,4 @@
+psycopg2-binary>=2.9.10
+datasets>=2.20.0
+requests>=2.32.3
+great-expectations>=1.2.0

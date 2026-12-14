@@ -1,0 +1,4 @@
+Extract payee_name, invoice_date, payee_address, and numeric gross_amount strictly from the OCR text below. Return valid JSON matching {"payee_name": ..., "invoice_date": ..., "payee_address": ..., "gross_amount": ...} with null for missing values.
+
+OCR TEXT:
+{ocr_text}

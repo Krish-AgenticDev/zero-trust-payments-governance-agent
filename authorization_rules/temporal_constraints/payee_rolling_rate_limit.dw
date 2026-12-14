@@ -1,0 +1,15 @@
+// Dogwood temporal specification: enforce max 3 approvals per payee in rolling 24h window.
+forbid (
+    principal is PaymentsGov::Agent,
+    action == PaymentsGov::Action::"AuthorizeDisbursement",
+    resource is PaymentsGov::Disbursement
+)
+when temporal {
+    formerly within 24h PaymentsGov::Action::"AuthorizeDisbursement"::request{ input.payee: context.input.payee }
+    && exists (n: Long). (
+        (count for (t: Timepoint).
+            where (PaymentsGov::Action::"AuthorizeDisbursement"::response{ input.payee: context.input.payee } && tp(t))
+        ) == n
+        && n >= 3
+    )
+};

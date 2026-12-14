@@ -1,0 +1,1 @@
+{"agentId": "intake-extraction", "trustTier": "read-only", "permittedActions": ["InvokeTool", "RequestSupportingDocs"]}

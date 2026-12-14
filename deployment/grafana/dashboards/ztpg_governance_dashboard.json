@@ -1,0 +1,22 @@
+{
+  "uid": "ztpg-governance",
+  "title": "Zero-Trust Payments Governance Overview",
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Cedar PDP Decisions by Action & Outcome",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [{ "expr": "sum by (action_name, decision) (rate(ztpg_pdp_decisions_total[5m]))", "refId": "A" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "LiteLLM Gateway Request Spend & Volume",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [{ "expr": "sum by (model) (rate(litellm_proxy_total_requests_metric[5m]))", "refId": "A" }]
+    }
+  ]
+}

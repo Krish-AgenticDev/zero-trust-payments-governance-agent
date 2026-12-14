@@ -1,0 +1,1 @@
+Read the receipt text and guess the merchant and total price: {ocr_text}
